@@ -25,10 +25,10 @@ __attribute__((objc_direct_members))
     os_unfair_lock _lock;
 }
 
-@property (nonatomic, copy, readwrite) NSString *accessToken;
+@property (atomic, copy, readwrite) NSString *accessToken;
 
 @property (nonatomic, copy, readwrite) NSString *refreshToken;
-@property (nonatomic, readwrite) NSDate *expirationDate;
+@property (atomic, readwrite) NSDate *expirationDate;
 @property (nonatomic, copy, readwrite) NSString *clientIdentifier;
 
 @property (nonatomic) NSMutableArray<void (^)(NSDictionary *, NSError *)> *refreshCompletionBlocks;
@@ -807,7 +807,8 @@ static void _addTask(TJDropboxCredential *credential,
         NSURLSessionTask *task = taskBlock();
         [task resume];
     };
-    __block BOOL runBlock;
+    __block BOOL runBlock = NO;
+    __block BOOL shouldRefresh = NO;
     if (credential) {
         [credential performSynchronized:^{
             if (credential.expirationDate != nil && credential.expirationDate.timeIntervalSinceNow < 600.0) { // Refresh if there are fewer than 10 minutes until expiration
@@ -822,14 +823,8 @@ static void _addTask(TJDropboxCredential *credential,
                     [credential.refreshCompletionBlocks addObject:refreshCompletionBlock];
                 } else {
                     credential.refreshCompletionBlocks = [NSMutableArray arrayWithObject:refreshCompletionBlock];
-                    _refreshCredential(credential, ^(NSDictionary * _Nullable parsedResponse, NSError * _Nullable error) {
-                        for (void (^block)(NSDictionary *, NSError *) in credential.refreshCompletionBlocks) {
-                            block(parsedResponse, error);
-                        }
-                        credential.refreshCompletionBlocks = nil;
-                    });
+                    shouldRefresh = YES;
                 }
-                runBlock = NO;
             } else {
                 runBlock = YES;
             }
@@ -838,7 +833,18 @@ static void _addTask(TJDropboxCredential *credential,
         runBlock = YES;
     }
     
-    if (runBlock) {
+    if (shouldRefresh) {
+        _refreshCredential(credential, ^(NSDictionary * _Nullable parsedResponse, NSError * _Nullable error) {
+            __block NSArray<void (^)(NSDictionary *, NSError *)> *blocks;
+            [credential performSynchronized:^{
+                blocks = credential.refreshCompletionBlocks;
+                credential.refreshCompletionBlocks = nil;
+            }];
+            for (void (^block)(NSDictionary *, NSError *) in blocks) {
+                block(parsedResponse, error);
+            }
+        });
+    } else if (runBlock) {
         performTaskBlock();
     }
 }

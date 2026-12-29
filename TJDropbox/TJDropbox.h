@@ -54,10 +54,10 @@ __attribute__((objc_direct_members))
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
 
-@property (nonatomic, copy, readonly) NSString *accessToken;
+@property (atomic, copy, readonly) NSString *accessToken;
 
 @property (nonatomic, copy, readonly) NSString *refreshToken;
-@property (nonatomic, readonly) NSDate *expirationDate;
+@property (atomic, readonly) NSDate *expirationDate;
 @property (nonatomic, copy, readonly) NSString *clientIdentifier;
 
 /// If you previously stored @c accessToken as a string, it can be passed to this initializer and you'll get a @c TJDropboxCredential back containing it.
